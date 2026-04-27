@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Damas 3D — Online</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Crimson+Pro:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+
+:root{
+  --cell: min(62px, calc((100vw - 24px) / 8));
+  --piece: calc(var(--cell) * 0.81);
+  --board-w: calc(var(--cell) * 8 + 4px);
+  --persp: calc(var(--cell) * 15);
+  --bg:#0a0704;
+  --dark-sq:#1e0d04;
+  --light-sq:#b8934a;
+  --gold:#c8942a;
+  --gold-lt:#f0c060;
+  --text:#ecddb0;
+  --w3:#9a8060;
+  --b1:#6a2010;--b2:#1a0808;--b3:#080404;
+  --online:#00ff88;
+  --online-dim:rgba(0,255,136,0.15);
+}
+
+html,body{height:100%;background:var(--bg);font-family:'Crimson Pro',serif;color:var(--text);overflow:hidden;touch-action:manipulation;}
+body{display:flex;align-items:center;justify-content:center;}
+
+body::before{
+  content:'';position:fixed;inset:0;
+  background:radial-gradient(ellipse 80% 80% at 15% 15%,rgba(120,60,10,.25) 0%,transparent 60%),
+             radial-gradient(ellipse 80% 80% at 85% 85%,rgba(60,20,5,.25) 0%,transparent 60%),
+             repeating-linear-gradient(45deg,rgba(255,255,255,.01) 0,rgba(255,255,255,.01) 1px,transparent 0,transparent 50%);
+  background-size:auto,auto,8px 8px;pointer-events:none;
+}
+
+/* ===== INTRO ===== */
+#intro{display:flex;flex-direction:column;align-items:center;gap:clamp(.8rem,3vh,2rem);padding:1rem;animation:fadeUp .8s ease both;}
+.logo{text-align:center;display:flex;flex-direction:column;align-items:center;gap:.4rem;}
+.logo-main{font-family:'Cinzel',serif;font-size:clamp(2rem,9vw,4rem);font-weight:900;color:var(--gold-lt);letter-spacing:.15em;text-shadow:0 0 60px rgba(200,148,42,.5),0 3px 6px rgba(0,0,0,.9);}
+.logo-sub{font-size:clamp(.75rem,2.8vw,1rem);font-style:italic;color:rgba(236,221,176,.5);letter-spacing:.05em;padding:0 .5rem;text-align:center;}
+.logo-line{width:clamp(100px,40vw,180px);height:1px;background:linear-gradient(90deg,transparent,var(--gold),transparent);margin:.3rem 0;}
+
+/* Mode tabs */
+.mode-tabs{display:flex;gap:8px;}
+.mode-tab{
+  font-family:'Cinzel',serif;font-size:clamp(.6rem,2.2vw,.75rem);letter-spacing:.12em;
+  background:transparent;border:1px solid rgba(200,148,42,.4);
+  color:rgba(236,221,176,.6);padding:clamp(.3rem,.8vw,.45rem) clamp(.7rem,2vw,1.2rem);
+  cursor:pointer;transition:all .25s;white-space:nowrap;
+}
+.mode-tab.active{background:rgba(200,148,42,.18);border-color:var(--gold);color:var(--gold-lt);}
+.mode-tab.online-tab{border-color:rgba(0,255,136,.35);color:rgba(0,255,136,.7);}
+.mode-tab.online-tab.active{background:rgba(0,255,136,.12);border-color:var(--online);color:var(--online);}
+.mode-tab:active{transform:scale(.97);}
+
+/* Name input */
+.name-field{display:flex;flex-direction:column;align-items:center;gap:.4rem;width:clamp(200px,70vw,280px);}
+.name-label{font-size:.82rem;color:rgba(236,221,176,.55);letter-spacing:.12em;text-transform:uppercase;}
+.name-input{
+  width:100%;background:rgba(200,148,42,.07);
+  border:1px solid rgba(200,148,42,.35);
+  color:var(--text);padding:.55rem .9rem;
+  font-family:'Crimson Pro',serif;font-size:1rem;
+  text-align:center;outline:none;transition:.2s;
+}
+.name-input:focus{border-color:var(--gold);background:rgba(200,148,42,.12);}
+.name-input.online-focus:focus{border-color:var(--online);background:rgba(0,255,136,.05);}
+
+/* Choose color (VS IA) */
+.choose-label{font-family:'Cinzel',serif;font-size:clamp(.65rem,2.3vw,.8rem);letter-spacing:.25em;color:rgba(236,221,176,.5);text-transform:uppercase;}
+.color-row{display:flex;align-items:center;gap:clamp(1.2rem,5vw,2.5rem);}
+.color-btn{display:flex;flex-direction:column;align-items:center;gap:clamp(.5rem,1.8vw,1rem);cursor:pointer;transition:transform .3s ease;border:none;background:none;padding:0;}
+.color-btn:active{transform:scale(.95);}
+@media(hover:hover){.color-btn:hover{transform:translateY(-8px);}}
+.preview{width:clamp(56px,16vw,80px);height:clamp(56px,16vw,80px);border-radius:50%;transition:box-shadow .3s;}
+.preview-white{background:radial-gradient(circle at 35% 28%,#fff 0%,#ddd0b8 40%,var(--w3) 90%);box-shadow:0 12px 36px rgba(0,0,0,.6),0 0 0 3px rgba(200,148,42,.25);}
+.preview-black{background:radial-gradient(circle at 35% 28%,var(--b1) 0%,var(--b2) 50%,var(--b3) 90%);box-shadow:0 12px 36px rgba(0,0,0,.8),0 0 0 3px rgba(100,40,10,.3);}
+.color-btn:active .preview{box-shadow:0 8px 24px rgba(0,0,0,.7),0 0 0 3px var(--gold);}
+@media(hover:hover){.color-btn:hover .preview{box-shadow:0 18px 48px rgba(0,0,0,.8),0 0 0 3px var(--gold),0 0 24px rgba(200,148,42,.4);}}
+.btn-label{font-size:clamp(.75rem,2.8vw,1rem);color:rgba(236,221,176,.7);letter-spacing:.08em;}
+.vs{font-family:'Cinzel',serif;font-size:clamp(.9rem,3.5vw,1.3rem);color:rgba(200,148,42,.5);}
+
+/* Online start btn */
+.online-start-btn{
+  font-family:'Cinzel',serif;font-size:clamp(.65rem,2.3vw,.8rem);letter-spacing:.18em;
+  background:rgba(0,255,136,.1);border:1px solid rgba(0,255,136,.4);
+  color:var(--online);padding:.6rem 2rem;cursor:pointer;transition:all .25s;
+  width:clamp(200px,70vw,280px);
+}
+.online-start-btn:active{background:rgba(0,255,136,.2);transform:scale(.98);}
+.dev-credit{font-size:.72rem;color:rgba(200,148,42,.45);letter-spacing:.04em;text-align:center;}
+
+/* ===== GAME ===== */
+#game{display:none;flex-direction:column;align-items:center;gap:.4rem;}
+.top-bar{display:flex;align-items:center;justify-content:space-between;width:var(--board-w);}
+.g-title{font-family:'Cinzel',serif;font-size:clamp(.8rem,3vw,1.1rem);font-weight:700;letter-spacing:.2em;color:var(--gold);}
+.menu-btn{font-family:'Cinzel',serif;font-size:clamp(.62rem,2.2vw,.8rem);letter-spacing:.08em;background:transparent;border:1px solid rgba(200,148,42,.4);color:var(--gold-lt);padding:clamp(.28rem,.8vw,.4rem) clamp(.6rem,1.8vw,1.2rem);cursor:pointer;transition:all .3s;white-space:nowrap;}
+.menu-btn:active,.menu-btn:hover{background:rgba(200,148,42,.12);border-color:var(--gold);}
+.info-row{display:flex;align-items:center;justify-content:space-between;width:var(--board-w);gap:.3rem;}
+.side-info{display:flex;align-items:center;gap:.5rem;}
+.side-info.right{flex-direction:row-reverse;}
+.side-text{display:flex;flex-direction:column;}
+.side-label{font-family:'Cinzel',serif;font-size:clamp(.55rem,1.8vw,.72rem);letter-spacing:.15em;color:rgba(236,221,176,.5);}
+.side-count{font-size:clamp(.78rem,2.8vw,1rem);color:var(--gold-lt);}
+.mini-piece{width:clamp(18px,5vw,26px);height:clamp(18px,5vw,26px);border-radius:50%;}
+.mp-w{background:radial-gradient(circle at 35% 28%,#fff,#ccc 60%,var(--w3));box-shadow:0 3px 8px rgba(0,0,0,.6);}
+.mp-b{background:radial-gradient(circle at 35% 28%,var(--b1),var(--b2) 60%,var(--b3));box-shadow:0 3px 8px rgba(0,0,0,.8);}
+.mp-online{background:radial-gradient(circle at 35% 28%,#00ff88,#00aa55);box-shadow:0 3px 8px rgba(0,255,136,.4);}
+.status{font-style:italic;font-size:clamp(.8rem,3vw,1.05rem);color:rgba(236,221,176,.7);text-align:center;flex:1;}
+.status.online-wait{color:rgba(0,255,136,.7);}
+
+/* Online badge */
+#online-badge{display:none;font-size:clamp(.62rem,2vw,.78rem);color:var(--online);background:rgba(0,255,136,.08);border:1px solid rgba(0,255,136,.25);padding:.28rem .7rem;text-align:center;width:var(--board-w);}
+
+.scene{perspective:var(--persp);}
+.board-wrap{transform:rotateX(38deg);transform-style:preserve-3d;position:relative;}
+.board-wrap::before{content:'';position:absolute;left:0;right:0;bottom:calc(var(--cell)*-.22);height:calc(var(--cell)*.22);background:linear-gradient(180deg,#0a0402,#050201);transform:rotateX(-90deg);transform-origin:bottom center;}
+.board{display:grid;grid-template-columns:repeat(8,var(--cell));grid-template-rows:repeat(8,var(--cell));border:2px solid var(--gold);box-shadow:0 0 0 1px rgba(200,148,42,.15),0 24px 80px rgba(0,0,0,.9),inset 0 0 30px rgba(0,0,0,.3);position:relative;}
+.cell{width:var(--cell);height:var(--cell);display:flex;align-items:center;justify-content:center;}
+.light{background:var(--light-sq);}
+.dark{background:var(--dark-sq);}
+.sel{background:rgba(255,220,60,.35)!important;}
+.hint{background:rgba(255,220,60,.18)!important;}
+.hint::after{content:'';width:28%;height:28%;background:rgba(255,220,60,.5);border-radius:50%;pointer-events:none;}
+.piece{width:var(--piece);height:var(--piece);border-radius:50%;cursor:pointer;transition:transform .15s;position:relative;z-index:2;transform-style:preserve-3d;}
+.piece:active{transform:scale(.93);}
+.wp{background:radial-gradient(circle at 35% 28%,#fff 0%,#e0d0b0 35%,var(--w3) 90%);box-shadow:0 calc(var(--cell)*.08) calc(var(--cell)*.2) rgba(0,0,0,.55),0 0 0 2px rgba(200,148,42,.3),inset 0 -2px 4px rgba(0,0,0,.2);}
+.bp{background:radial-gradient(circle at 35% 28%,var(--b1) 0%,var(--b2) 50%,var(--b3) 90%);box-shadow:0 calc(var(--cell)*.08) calc(var(--cell)*.2) rgba(0,0,0,.7),0 0 0 2px rgba(100,40,10,.4),inset 0 -2px 4px rgba(0,0,0,.3);}
+.king::after{content:'♛';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:calc(var(--piece)*.42);color:var(--gold-lt);text-shadow:0 1px 3px rgba(0,0,0,.8);pointer-events:none;}
+.active{transform:scale(1.08);filter:brightness(1.15);}
+.overlay{position:absolute;inset:0;background:rgba(5,2,1,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.2rem;opacity:0;pointer-events:none;transition:opacity .4s;z-index:10;}
+.overlay.on{opacity:1;pointer-events:auto;}
+.ov-title{font-family:'Cinzel',serif;font-size:clamp(1.2rem,5vw,1.8rem);font-weight:700;color:var(--gold-lt);text-align:center;padding:0 1rem;text-shadow:0 0 30px rgba(200,148,42,.6);}
+.ov-btn{font-family:'Cinzel',serif;font-size:clamp(.65rem,2.3vw,.82rem);letter-spacing:.15em;background:transparent;border:1px solid var(--gold);color:var(--gold-lt);padding:.6rem 1.8rem;cursor:pointer;transition:all .3s;}
+.ov-btn:active,.ov-btn:hover{background:rgba(200,148,42,.15);}
+
+/* ===== LOBBY OVERLAY ===== */
+#lobby-overlay{
+  display:none;position:fixed;inset:0;
+  background:rgba(10,7,4,.97);z-index:200;
+  flex-direction:column;align-items:center;justify-content:center;
+  padding:24px;text-align:center;
+}
+#lobby-overlay.show{display:flex;}
+.lobby-card{
+  border:2px solid var(--online);padding:36px 28px;
+  max-width:300px;width:100%;
+  box-shadow:0 0 40px rgba(0,255,136,.12);
+}
+.pulse-ring{
+  width:72px;height:72px;border-radius:50%;
+  border:2px solid var(--online);
+  margin:0 auto 24px;display:flex;align-items:center;justify-content:center;
+  font-size:28px;animation:pulse 2s ease-in-out infinite;
+}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(0,255,136,.4);}50%{box-shadow:0 0 0 14px rgba(0,255,136,0);}}
+.lobby-title{font-family:'Cinzel',serif;color:var(--online);font-size:1.15rem;font-weight:700;margin-bottom:8px;}
+.lobby-sub{color:rgba(236,221,176,.45);font-size:.9rem;margin-bottom:18px;}
+.player-tag{display:inline-block;background:rgba(0,255,136,.08);border:1px solid rgba(0,255,136,.3);color:var(--online);padding:7px 16px;margin-bottom:22px;font-size:.9rem;}
+.dots::after{content:'.';animation:dots 1.5s steps(3,end) infinite;}
+@keyframes dots{0%{content:'.'}33%{content:'..'}66%{content:'...'}100%{content:'.'}}
+.cancel-btn{font-family:'Cinzel',serif;font-size:.7rem;letter-spacing:.12em;background:transparent;border:1px solid rgba(200,148,42,.4);color:rgba(236,221,176,.6);padding:.5rem 1.4rem;cursor:pointer;transition:all .25s;width:100%;}
+.cancel-btn:active{background:rgba(200,148,42,.1);}
+
+/* ===== MATCH OVERLAY ===== */
+#match-overlay{
+  display:none;position:fixed;inset:0;
+  background:rgba(10,7,4,.97);z-index:200;
+  flex-direction:column;align-items:center;justify-content:center;
+  padding:24px;text-align:center;
+}
+#match-overlay.show{display:flex;}
+.match-card{border:2px solid var(--gold);padding:36px 28px;max-width:300px;width:100%;box-shadow:0 0 40px rgba(200,148,42,.15);}
+.match-title{font-family:'Cinzel',serif;color:var(--gold-lt);font-size:1.2rem;font-weight:700;margin-bottom:20px;}
+.vs-row{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:20px;}
+.player-pill{flex:1;padding:12px 8px;font-size:.82rem;font-family:'Cinzel',serif;letter-spacing:.06em;}
+.pill-w{border:1px solid rgba(236,221,176,.4);color:rgba(236,221,176,.9);}
+.pill-b{border:1px solid rgba(200,148,42,.4);color:var(--gold-lt);}
+.vs-badge{width:34px;height:34px;border-radius:50%;background:var(--gold);color:#0a0704;display:flex;align-items:center;justify-content:center;font-family:'Cinzel',serif;font-size:.75rem;font-weight:700;flex-shrink:0;}
+.countdown{width:60px;height:60px;border-radius:50%;border:3px solid var(--gold);display:flex;align-items:center;justify-content:center;font-family:'Cinzel',serif;font-size:2rem;font-weight:700;color:var(--gold-lt);margin:0 auto;box-shadow:0 0 20px rgba(200,148,42,.3);}
+
+@keyframes fadeUp{from{opacity:0;transform:translateY(24px);}to{opacity:1;transform:translateY(0);}}
+</style>
+</head>
+<body>
+
+<!-- ===== LOBBY ===== -->
+<div id="lobby-overlay">
+  <div class="lobby-card">
+    <div class="pulse-ring">♟</div>
+    <div class="lobby-title">Procurando adversário</div>
+    <div class="lobby-sub">Aguardando outro jogador<span class="dots"></span></div>
+    <div class="player-tag" id="lobby-name-tag"></div>
+    <button class="cancel-btn" onclick="cancelarLobby()">← Cancelar</button>
+  </div>
+</div>
+
+<!-- ===== MATCH FOUND ===== -->
+<div id="match-overlay">
+  <div class="match-card">
+    <div class="match-title">⚡ Adversário encontrado!</div>
+    <div class="vs-row">
+      <div class="player-pill pill-w" id="match-white"></div>
+      <div class="vs-badge">VS</div>
+      <div class="player-pill pill-b" id="match-black"></div>
+    </div>
+    <div style="color:rgba(236,221,176,.5);font-size:.9rem;margin-bottom:12px">Começando em...</div>
+    <div class="countdown" id="match-count">3</div>
+  </div>
+</div>
+
+<!-- ===== INTRO ===== -->
+<div id="intro">
+  <div class="logo">
+    <div class="logo-main">DAMAS 3D</div>
+    <div class="logo-line"></div>
+    <div class="logo-sub">Desafie o computador ou um adversário online</div>
+  </div>
+
+  <div class="mode-tabs">
+    <button class="mode-tab active" id="tab-ia" onclick="setModeIntro('ia')">VS IA</button>
+    <button class="mode-tab online-tab" id="tab-online" onclick="setModeIntro('online')">🌐 Online</button>
+  </div>
+
+  <!-- Nome (aparece nos dois modos) -->
+  <div class="name-field" id="name-field">
+    <div class="name-label" id="name-label">Seu Nome</div>
+    <input class="name-input" id="name-input" type="text" placeholder="Digite seu nome" maxlength="20"
+      onkeydown="if(event.key==='Enter' && currentIntroMode==='online') iniciarOnline()">
+  </div>
+
+  <!-- VS IA: escolha de cor -->
+  <div id="ia-section">
+    <div class="choose-label" style="margin-bottom:.8rem">Escolha sua cor</div>
+    <div class="color-row">
+      <button class="color-btn" onclick="startGame('white')">
+        <div class="preview preview-white"></div>
+        <span class="btn-label">Brancas</span>
+      </button>
+      <div class="vs">vs</div>
+      <button class="color-btn" onclick="startGame('black')">
+        <div class="preview preview-black"></div>
+        <span class="btn-label">Pretas</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Online: botão entrar -->
+  <div id="online-section" style="display:none;width:clamp(200px,70vw,280px)">
+    <button class="online-start-btn" onclick="iniciarOnline()">ENTRAR NA FILA →</button>
+  </div>
+
+  <div class="dev-credit">Desenvolvido por Sebastião Alves de Almeida</div>
+</div>
+
+<!-- ===== GAME ===== -->
+<div id="game">
+  <div class="top-bar">
+    <div class="g-title">DAMAS 3D</div>
+    <button class="menu-btn" onclick="goMenu()">← Menu</button>
+  </div>
+  <div id="online-badge"></div>
+  <div class="info-row">
+    <div class="side-info">
+      <div class="mini-piece" id="player-dot"></div>
+      <div class="side-text">
+        <div class="side-label" id="player-label">VOCÊ</div>
+        <div class="side-count" id="player-count">12 peças</div>
+      </div>
+    </div>
+    <div class="status" id="status">Sua vez</div>
+    <div class="side-info right">
+      <div class="mini-piece" id="ai-dot"></div>
+      <div class="side-text" style="text-align:right">
+        <div class="side-label" id="ai-label">CPU</div>
+        <div class="side-count" id="ai-count">12 peças</div>
+      </div>
+    </div>
+  </div>
+  <div class="scene">
+    <div class="board-wrap">
+      <div class="board" id="board"></div>
+      <div class="overlay" id="overlay">
+        <div class="ov-title" id="ov-msg"></div>
+        <button class="ov-btn" onclick="goMenu()">Jogar Novamente</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   ESTADO LOCAL
+   ============================================================ */
+let pColor='white',board=[],sel=null,hints=[],over=false,pturn=true;
+let currentIntroMode='ia';
+let currentGameMode='ia'; // 'ia' | 'online'
+
+/* ============================================================
+   FIREBASE CONFIG — educxadrezsala1
+   ============================================================ */
+let db=null;
+function initFirebase(){
+  if(db) return true;
+  try{
+    const cfg={
+      apiKey:            "AIzaSyBixPTy6vL7WI8QD22XRbU1uYzp1zEz6cY",
+      authDomain:        "educdamasala1.firebaseapp.com",
+      databaseURL:       "https://educdamasala1-default-rtdb.firebaseio.com",
+      projectId:         "educdamasala1",
+      storageBucket:     "educdamasala1.firebasestorage.app",
+      messagingSenderId: "800955329549",
+      appId:             "1:800955329549:web:09a66753da680a370f3944"
+    };
+    if(!firebase.apps.length) firebase.initializeApp(cfg);
+    db=firebase.database();
+    return true;
+  }catch(e){alert('Erro Firebase: '+e.message);return false;}
+}
+
+/* ============================================================
+   ESTADO ONLINE
+   ============================================================ */
+let myPlayerId=null;
+let myRole=null;       // 'A' (brancas/+1) ou 'B' (pretas/-1)
+let myName='';
+let opponentName='';
+let roomId=null;
+let myLobbyRef=null;
+let lobbyListener=null;
+let roomListener=null;
+
+/* ============================================================
+   NAVEGAÇÃO INTRO
+   ============================================================ */
+function setModeIntro(mode){
+  currentIntroMode=mode;
+  document.getElementById('tab-ia').className     = 'mode-tab'+(mode==='ia'?' active':'');
+  document.getElementById('tab-online').className = 'mode-tab online-tab'+(mode==='online'?' active':'');
+  document.getElementById('ia-section').style.display     = mode==='ia'?'':'none';
+  document.getElementById('online-section').style.display = mode==='online'?'':'none';
+  const inp=document.getElementById('name-input');
+  inp.className='name-input'+(mode==='online'?' online-focus':'');
+  document.getElementById('name-label').textContent = mode==='online'?'Seu Apelido':'Seu Nome';
+}
+
+/* ============================================================
+   VS IA — mantido idêntico ao original
+   ============================================================ */
+function initBoard(){
+  board=Array.from({length:8},()=>Array(8).fill(0));
+  for(let r=0;r<3;r++) for(let c=0;c<8;c++) if((r+c)%2===1) board[r][c]=-1;
+  for(let r=5;r<8;r++) for(let c=0;c<8;c++) if((r+c)%2===1) board[r][c]=1;
+}
+
+function startGame(color){
+  currentGameMode='ia';
+  pColor=color;initBoard();sel=null;hints=[];over=false;pturn=true;
+  document.getElementById('intro').style.display='none';
+  document.getElementById('game').style.display='flex';
+  document.getElementById('overlay').classList.remove('on');
+  document.getElementById('online-badge').style.display='none';
+  const pd=document.getElementById('player-dot'),ad=document.getElementById('ai-dot');
+  if(color==='white'){pd.className='mini-piece mp-w';ad.className='mini-piece mp-b';}
+  else{pd.className='mini-piece mp-b';ad.className='mini-piece mp-w';}
+  const name=document.getElementById('name-input').value.trim()||'Você';
+  document.getElementById('player-label').textContent=name;
+  document.getElementById('ai-label').textContent='CPU';
+  render();updateScores();setStatus('Sua vez');
+}
+
+function goMenu(){
+  cancelarLobby();
+  if(roomId && db) db.ref('damas_rooms/'+roomId).update({status:'abandoned'});
+  limparSala();
+  roomId=null;myRole=null;
+  document.getElementById('intro').style.display='flex';
+  document.getElementById('game').style.display='none';
+  document.getElementById('lobby-overlay').classList.remove('show');
+  document.getElementById('match-overlay').classList.remove('show');
+}
+
+/* ============================================================
+   LÓGICA DO JOGO (idêntica ao original)
+   ============================================================ */
+const inB=(r,c)=>r>=0&&r<8&&c>=0&&c<8;
+const clone=b=>b.map(r=>[...r]);
+const sign=x=>x>0?1:x<0?-1:0;
+
+function applyMove(b,mv){
+  const nb=clone(b);const[fr,fc]=mv.from,[tr,tc]=mv.to;
+  nb[tr][tc]=nb[fr][fc];nb[fr][fc]=0;
+  for(const[cr,cc]of(mv.cap||[])) nb[cr][cc]=0;
+  if(nb[tr][tc]===1&&tr===0) nb[tr][tc]=2;
+  if(nb[tr][tc]===-1&&tr===7) nb[tr][tc]=-2;
+  return nb;
+}
+
+function capturesFrom(b,r,c,side){
+  const p=b[r][c];if(!p||sign(p)!==side) return[];
+  const dirs=[[-1,-1],[-1,1],[1,-1],[1,1]];let seqs=[];
+  for(const[dr,dc]of dirs){
+    const mr=r+dr,mc=c+dc,lr=r+2*dr,lc=c+2*dc;
+    if(!inB(mr,mc)||!inB(lr,lc)) continue;
+    if(sign(b[mr][mc])===-side&&b[lr][lc]===0){
+      const nb=clone(b);nb[lr][lc]=nb[r][c];nb[r][c]=0;nb[mr][mc]=0;
+      if(nb[lr][lc]===1&&lr===0) nb[lr][lc]=2;
+      if(nb[lr][lc]===-1&&lr===7) nb[lr][lc]=-2;
+      const further=capturesFrom(nb,lr,lc,side);
+      if(further.length===0){seqs.push({from:[r,c],to:[lr,lc],cap:[[mr,mc]]});}
+      else for(const f of further) seqs.push({from:[r,c],to:f.to,cap:[[mr,mc],...f.cap]});
+    }
+  }
+  return seqs;
+}
+
+function allMoves(b,side){
+  let caps=[],norms=[];
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+    if(sign(b[r][c])!==side) continue;
+    caps.push(...capturesFrom(b,r,c,side));
+    const p=b[r][c],king=Math.abs(p)===2,fwd=side===1?-1:1;
+    const dirs=king?[[-1,-1],[-1,1],[1,-1],[1,1]]:[[fwd,-1],[fwd,1]];
+    for(const[dr,dc]of dirs){const nr=r+dr,nc=c+dc;if(inB(nr,nc)&&b[nr][nc]===0) norms.push({from:[r,c],to:[nr,nc],cap:[]});}
+  }
+  return caps.length>0?caps:norms;
+}
+
+function evalBoard(b){
+  let s=0;
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+    const p=b[r][c];
+    if(p===-1) s+=10+(r*.4);else if(p===-2) s+=18;
+    else if(p===1) s-=10+((7-r)*.4);else if(p===2) s-=18;
+  }
+  return s;
+}
+
+function minimax(b,depth,alpha,beta,max){
+  const mvs=allMoves(b,max?-1:1);
+  if(depth===0||mvs.length===0) return evalBoard(b);
+  if(max){
+    let best=-Infinity;
+    for(const m of mvs){const v=minimax(applyMove(b,m),depth-1,alpha,beta,false);if(v>best) best=v;if(v>alpha) alpha=v;if(beta<=alpha) break;}
+    return best;
+  }else{
+    let best=Infinity;
+    for(const m of mvs){const v=minimax(applyMove(b,m),depth-1,alpha,beta,true);if(v<best) best=v;if(v<beta) beta=v;if(beta<=alpha) break;}
+    return best;
+  }
+}
+
+function bestAI(){
+  const mvs=allMoves(board,-1);if(!mvs.length) return null;
+  let bm=null,bv=-Infinity;
+  for(const m of mvs){const v=minimax(applyMove(board,m),4,-Infinity,Infinity,false);if(v>bv){bv=v;bm=m;}}
+  return bm;
+}
+
+/* ============================================================
+   CLICK — local e online
+   ============================================================ */
+function clickCell(visR,visC){
+  // Converter visual → lógico (flip para jogador B)
+  const r=flipView?7-visR:visR;
+  const c=flipView?7-visC:visC;
+
+  if(over) return;
+
+  // Online: bloquear se não é minha vez
+  if(currentGameMode==='online'){
+    const mySide=myRole==='A'?1:-1;
+    if(!pturn) return; // pturn=true quando é minha vez
+    const p=board[r][c];
+    const mv=hints.find(m=>m.to[0]===r&&m.to[1]===c);
+    if(mv){doOnlineMove(mv);return;}
+    if(sign(p)===mySide){
+      sel=[r,c];
+      let allCaps=[];
+      for(let pr=0;pr<8;pr++) for(let pc2=0;pc2<8;pc2++)
+        if(sign(board[pr][pc2])===mySide) allCaps.push(...capturesFrom(board,pr,pc2,mySide));
+      if(allCaps.length>0){
+        hints=allCaps.filter(m=>m.from[0]===r&&m.from[1]===c);
+      }else{
+        const king=Math.abs(p)===2,fwd=mySide===1?-1:1;
+        const dirs=king?[[-1,-1],[-1,1],[1,-1],[1,1]]:[[fwd,-1],[fwd,1]];
+        hints=[];
+        for(const[dr,dc]of dirs){const nr=r+dr,nc=c+dc;if(inB(nr,nc)&&board[nr][nc]===0) hints.push({from:[r,c],to:[nr,nc],cap:[]});}
+      }
+      render();return;
+    }
+    sel=null;hints=[];render();
+    return;
+  }
+
+  // VS IA (original)
+  if(!pturn) return;
+  const p=board[r][c];
+  const mv=hints.find(m=>m.to[0]===r&&m.to[1]===c);
+  if(mv){doPlayerMove(mv);return;}
+  if(p===1||p===2){
+    sel=[r,c];
+    let allCaps=[];
+    for(let pr=0;pr<8;pr++) for(let pc2=0;pc2<8;pc2++)
+      if(board[pr][pc2]===1||board[pr][pc2]===2) allCaps.push(...capturesFrom(board,pr,pc2,1));
+    if(allCaps.length>0){
+      hints=allCaps.filter(m=>m.from[0]===r&&m.from[1]===c);
+    }else{
+      const king=p===2,dirs=king?[[-1,-1],[-1,1],[1,-1],[1,1]]:[[pColor==='white'?-1:1,-1],[pColor==='white'?-1:1,1]];
+      hints=[];
+      for(const[dr,dc]of dirs){const nr=r+dr,nc=c+dc;if(inB(nr,nc)&&board[nr][nc]===0) hints.push({from:[r,c],to:[nr,nc],cap:[]});}
+    }
+    render();return;
+  }
+  sel=null;hints=[];render();
+}
+
+function doPlayerMove(mv){
+  board=applyMove(board,mv);sel=null;hints=[];pturn=false;
+  render();updateScores();
+  if(allMoves(board,-1).length===0){endGame(true);return;}
+  setStatus('CPU pensando…');setTimeout(doAI,450);
+}
+
+function doAI(){
+  const mv=bestAI();if(!mv){endGame(false);return;}
+  board=applyMove(board,mv);pturn=true;render();updateScores();
+  if(allMoves(board,1).length===0){endGame(false);return;}
+  setStatus('Sua vez');
+}
+
+function endGame(win){
+  over=true;
+  document.getElementById('ov-msg').textContent=win?'🏆 Você Venceu!':'😔 CPU Venceu';
+  document.getElementById('overlay').classList.add('on');
+}
+
+/* ============================================================
+   RENDER — com flip para jogador B
+   ============================================================ */
+let flipView=false;
+
+function render(){
+  const el=document.getElementById('board');el.innerHTML='';
+  for(let visR=0;visR<8;visR++) for(let visC=0;visC<8;visC++){
+    const r=flipView?7-visR:visR;
+    const c=flipView?7-visC:visC;
+    const dark=(r+c)%2===1;
+    const cell=document.createElement('div');
+    cell.className='cell '+(dark?'dark':'light');
+    const isSel=sel&&sel[0]===r&&sel[1]===c;
+    const isHint=hints.some(m=>m.to[0]===r&&m.to[1]===c);
+    if(isSel) cell.classList.add('sel');
+    if(isHint) cell.classList.add('hint');
+    if(dark) cell.addEventListener('click',()=>clickCell(visR,visC));
+    const p=board[r][c];
+    if(p!==0){
+      const pie=document.createElement('div');
+      let showWhite;
+      if(currentGameMode==='online'){
+        // Brancas (+1/+2) sempre claras, pretas (-1/-2) sempre escuras
+        showWhite=p>0;
+      }else{
+        showWhite=(p>0&&pColor==='white')||(p<0&&pColor==='black');
+      }
+      pie.className='piece '+(showWhite?'wp':'bp')+(Math.abs(p)===2?' king':'');
+      if(isSel) pie.classList.add('active');
+      pie.addEventListener('click',e=>{e.stopPropagation();clickCell(visR,visC);});
+      cell.appendChild(pie);
+    }
+    el.appendChild(cell);
+  }
+}
+
+function updateScores(){
+  let pc=0,ac=0;
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){if(board[r][c]>0) pc++;if(board[r][c]<0) ac++;}
+  if(currentGameMode==='online'){
+    const mine=myRole==='A'?pc:ac;
+    const opp=myRole==='A'?ac:pc;
+    document.getElementById('player-count').textContent=mine+' peça'+(mine!==1?'s':'');
+    document.getElementById('ai-count').textContent=opp+' peça'+(opp!==1?'s':'');
+  }else{
+    document.getElementById('player-count').textContent=pc+' peça'+(pc!==1?'s':'');
+    document.getElementById('ai-count').textContent=ac+' peça'+(ac!==1?'s':'');
+  }
+}
+
+function setStatus(t,cls){
+  const el=document.getElementById('status');
+  el.textContent=t;
+  el.className='status'+(cls?' '+cls:'');
+}
+
+/* ============================================================
+   ONLINE — LOBBY
+   ============================================================ */
+function iniciarOnline(){
+  const name=document.getElementById('name-input').value.trim();
+  if(!name||name.length<2){alert('❌ Digite um apelido com ao menos 2 letras.');return;}
+  if(!initFirebase()) return;
+  myName=name;
+  myPlayerId='d_'+Date.now()+'_'+Math.random().toString(36).substr(2,5);
+  roomId=null;myRole=null;opponentName='';
+
+  document.getElementById('lobby-name-tag').textContent='♟ '+myName;
+  document.getElementById('lobby-overlay').classList.add('show');
+
+  // Registrar no lobby
+  myLobbyRef=db.ref('damas_lobby/'+myPlayerId);
+  myLobbyRef.set({name:myName,ts:Date.now(),status:'waiting'});
+  myLobbyRef.onDisconnect().remove();
+
+  // Ouvir minha entrada (ser convidado)
+  myLobbyRef.on('value',snap=>{
+    const d=snap.val();
+    if(d&&d.roomId&&!roomId){
+      myRole='B';
+      roomId=d.roomId;
+      if(lobbyListener){db.ref('damas_lobby').off('value',lobbyListener);lobbyListener=null;}
+      myLobbyRef.remove();
+      db.ref('damas_rooms/'+roomId+'/playerA/name').once('value',s=>{
+        opponentName=s.val()||'Adversário';
+        mostrarMatch();
+      });
+    }
+  });
+
+  // Procurar adversário
+  lobbyListener=db.ref('damas_lobby').on('value',snap=>{
+    if(roomId) return;
+    const lobby=snap.val()||{};
+    const outros=Object.entries(lobby)
+      .filter(([id,p])=>id!==myPlayerId&&p.status==='waiting'&&!p.roomId)
+      .sort((a,b)=>a[1].ts-b[1].ts);
+    if(outros.length>0){
+      const[opId,opData]=outros[0];
+      opponentName=opData.name;
+      criarSala(opId);
+    }
+  });
+}
+
+/* ============================================================
+   CRIAR SALA (jogador A — brancas)
+   ============================================================ */
+function criarSala(opponentId){
+  if(roomId) return;
+  myRole='A';
+  roomId='damas_'+Date.now();
+  const initB=Array.from({length:8},()=>Array(8).fill(0));
+  for(let r=0;r<3;r++) for(let c=0;c<8;c++) if((r+c)%2===1) initB[r][c]=-1;
+  for(let r=5;r<8;r++) for(let c=0;c<8;c++) if((r+c)%2===1) initB[r][c]=1;
+
+  db.ref('damas_rooms/'+roomId).set({
+    playerA:{name:myName,id:myPlayerId},
+    playerB:{name:opponentName,id:opponentId},
+    boardJSON:JSON.stringify(initB),
+    turn:'A', // A=brancas(+1) começa
+    status:'playing'
+  });
+  db.ref('damas_rooms/'+roomId).onDisconnect().remove();
+  db.ref('damas_lobby/'+opponentId+'/roomId').set(roomId);
+  db.ref('damas_lobby/'+myPlayerId).remove();
+  if(lobbyListener){db.ref('damas_lobby').off('value',lobbyListener);lobbyListener=null;}
+  mostrarMatch();
+}
+
+/* ============================================================
+   MATCH ENCONTRADO — COUNTDOWN
+   ============================================================ */
+function mostrarMatch(){
+  const whiteName=myRole==='A'?myName:opponentName;
+  const blackName=myRole==='B'?myName:opponentName;
+  document.getElementById('match-white').textContent='⚪ '+whiteName;
+  document.getElementById('match-black').textContent='⚫ '+blackName;
+  document.getElementById('lobby-overlay').classList.remove('show');
+  document.getElementById('match-overlay').classList.add('show');
+  let count=3;
+  const el=document.getElementById('match-count');
+  const t=setInterval(()=>{
+    count--;el.textContent=count;
+    if(count<=0){clearInterval(t);document.getElementById('match-overlay').classList.remove('show');iniciarJogoOnline();}
+  },1000);
+}
+
+/* ============================================================
+   INICIAR JOGO ONLINE
+   ============================================================ */
+function iniciarJogoOnline(){
+  currentGameMode='online';
+  flipView=(myRole==='B'); // Pretas veem tabuleiro invertido
+  over=false;sel=null;hints=[];
+
+  // Nomes no painel
+  const myDisplayName=myName;
+  const oppDisplayName=opponentName;
+  document.getElementById('player-label').textContent=myDisplayName;
+  document.getElementById('ai-label').textContent=oppDisplayName;
+
+  // Cores dos indicadores
+  if(myRole==='A'){
+    document.getElementById('player-dot').className='mini-piece mp-w'; // Brancas
+    document.getElementById('ai-dot').className='mini-piece mp-b';
+  }else{
+    document.getElementById('player-dot').className='mini-piece mp-b'; // Pretas
+    document.getElementById('ai-dot').className='mini-piece mp-w';
+  }
+
+  // Badge
+  const badge=document.getElementById('online-badge');
+  badge.style.display='block';
+  badge.textContent='🌐 Você joga com as '+(myRole==='A'?'⚪ Brancas':'⚫ Pretas');
+
+  document.getElementById('intro').style.display='none';
+  document.getElementById('game').style.display='flex';
+  document.getElementById('overlay').classList.remove('on');
+
+  // Escutar sala
+  roomListener=db.ref('damas_rooms/'+roomId).on('value',snap=>{
+    const sala=snap.val();
+    if(!sala){setStatus('Conexão perdida');return;}
+    aplicarEstado(sala);
+  });
+}
+
+/* ============================================================
+   APLICAR ESTADO DO FIREBASE
+   ============================================================ */
+function aplicarEstado(sala){
+  board=JSON.parse(sala.boardJSON);
+  const isMyTurn=sala.turn===myRole;
+  pturn=isMyTurn;
+  over=sala.status!=='playing';
+  sel=null;hints=[];
+
+  render();
+  updateScores();
+
+  if(sala.status==='finished'){
+    const winnerName=sala.winner===myRole?myName:opponentName;
+    document.getElementById('ov-msg').textContent=sala.winner===myRole?'🏆 '+myName+' Venceu!':'😔 '+opponentName+' Venceu!';
+    document.getElementById('overlay').classList.add('on');
+    limparSala();
+    return;
+  }
+  if(sala.status==='abandoned'){
+    setStatus('O adversário saiu');
+    return;
+  }
+
+  if(isMyTurn){
+    setStatus('Sua vez');
+  }else{
+    const oppNm=myRole==='A'?sala.playerB?.name:sala.playerA?.name;
+    setStatus('Aguardando '+oppNm+'...','online-wait');
+  }
+}
+
+/* ============================================================
+   EXECUTAR JOGADA ONLINE
+   ============================================================ */
+function doOnlineMove(mv){
+  const newBoard=applyMove(board,mv);
+  const mySide=myRole==='A'?1:-1;
+  const oppRole=myRole==='A'?'B':'A';
+  const oppSide=-mySide;
+
+  // Verificar fim de jogo
+  const oppHasMoves=allMoves(newBoard,oppSide).length>0;
+
+  db.ref('damas_rooms/'+roomId).update({
+    boardJSON:JSON.stringify(newBoard),
+    turn:oppRole,
+    lastMove:{from:mv.from,to:mv.to},
+    status:oppHasMoves?'playing':'finished',
+    winner:oppHasMoves?null:myRole
+  });
+  sel=null;hints=[];
+}
+
+/* ============================================================
+   LIMPEZA
+   ============================================================ */
+function cancelarLobby(){
+  if(lobbyListener){db.ref('damas_lobby').off('value',lobbyListener);lobbyListener=null;}
+  if(myLobbyRef){myLobbyRef.off();myLobbyRef.remove();}
+  document.getElementById('lobby-overlay').classList.remove('show');
+}
+
+function limparSala(){
+  if(roomListener&&roomId){db.ref('damas_rooms/'+roomId).off('value',roomListener);roomListener=null;}
+}
+</script>
+</body>
+</html>
